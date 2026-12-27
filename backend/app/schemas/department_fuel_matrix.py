@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, UUID4
 
+from app.schemas.base import RequestModel
+
 
 class DepartmentFuelMatrixBase(BaseModel):
     department_id: UUID4
@@ -9,7 +11,7 @@ class DepartmentFuelMatrixBase(BaseModel):
     is_active: bool = True
 
 
-class DepartmentFuelMatrixCreate(DepartmentFuelMatrixBase):
+class DepartmentFuelMatrixCreate(DepartmentFuelMatrixBase, RequestModel):
     pass
 
 

@@ -1,6 +1,8 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, UUID4
 
+from app.schemas.base import Code, Name, RequestModel
+
 
 class DepartmentBase(BaseModel):
     code: str
@@ -9,13 +11,14 @@ class DepartmentBase(BaseModel):
     company_id: UUID4 | None = None
 
 
-class DepartmentCreate(DepartmentBase):
-    pass
+class DepartmentCreate(DepartmentBase, RequestModel):
+    code: Code
+    name_uz: Name
 
 
-class DepartmentUpdate(BaseModel):
-    code: str | None = None
-    name_uz: str | None = None
+class DepartmentUpdate(RequestModel):
+    code: Code | None = None
+    name_uz: Name | None = None
     is_total: bool | None = None
     company_id: UUID4 | None = None
 

@@ -9,7 +9,7 @@ import { getErrorMessage } from '../lib/errorMessage';
 export function AuthPage() {
   const { refresh } = useAuth();
   const { t } = useI18n();
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -18,13 +18,11 @@ export function AuthPage() {
     setBusy(true);
 
     try {
-      const { data } = await apiClient.post('/auth/login', { email, password });
-      localStorage.setItem('accessToken', data.access_token);
-      localStorage.setItem('refreshToken', data.refresh_token);
+      await apiClient.post('/auth/login', { login: login.trim(), password });
       await refresh();
       toast.success(t('welcome'));
     } catch (error: unknown) {
-      toast.error(getErrorMessage(error, 'Login failed'));
+      toast.error(getErrorMessage(error, 'Kirib boʻlmadi'));
     } finally {
       setBusy(false);
     }
@@ -44,12 +42,15 @@ export function AuthPage() {
         <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
           <form onSubmit={signIn} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-foreground">{t('email')}</label>
+              <label className="mb-1.5 block text-sm font-medium text-foreground">{t('loginOrEmail')}</label>
               <input
-                type="email"
+                type="text"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
                 className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
@@ -57,8 +58,8 @@ export function AuthPage() {
               <label className="mb-1.5 block text-sm font-medium text-foreground">{t('password')}</label>
               <input
                 type="password"
-                minLength={6}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"

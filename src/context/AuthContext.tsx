@@ -1,12 +1,9 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import axios from 'axios';
-import apiClient, { IDLE_TIMEOUT_MS, markSessionActivity } from '../lib/client';
+import { toast } from 'sonner';
+import apiClient, { ACTIVITY_KEY, IDLE_TIMEOUT_MS, markSessionActivity } from '../lib/client';
+import { getErrorMessage } from '../lib/errorMessage';
 import type { AppRole } from '../types';
-
-interface LocalSession {
-  access_token: string;
-  token_type: string;
-}
 
 interface Profile {
   id: string;
@@ -20,10 +17,10 @@ interface Profile {
 
 interface AuthState {
   user: Profile | null;
-  session: LocalSession | null;
   profile: Profile | null;
   roles: AppRole[];
   loading: boolean;
+  loadError: string | null;
   companyId: string | null;
   isAdmin: boolean;
   hasRole: (r: AppRole) => boolean;
@@ -34,10 +31,10 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState>({
   user: null,
-  session: null,
   profile: null,
   roles: [],
   loading: true,
+  loadError: null,
   companyId: null,
   isAdmin: false,
   hasRole: () => false,
@@ -47,31 +44,20 @@ const AuthContext = createContext<AuthState>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<LocalSession | null>(null);
-  const [user, setUser] = useState<Profile | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const clearAuthState = useCallback(() => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('lastActivityAt');
-    setSession(null);
-    setUser(null);
+    localStorage.removeItem(ACTIVITY_KEY);
     setProfile(null);
     setRoles([]);
     setLoading(false);
   }, []);
 
   const loadProfile = useCallback(async () => {
-    const accessToken = localStorage.getItem('accessToken');
-
-    if (!accessToken) {
-      clearAuthState();
-      return;
-    }
-
+    setLoadError(null);
     try {
       const { data } = await apiClient.get('/users/me');
       const normalizedProfile: Profile = {
@@ -85,16 +71,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
 
       markSessionActivity();
-      setSession({ access_token: accessToken, token_type: 'bearer' });
-      setUser(normalizedProfile);
       setProfile(normalizedProfile);
       setRoles(normalizedProfile.roles ?? []);
     } catch (error: unknown) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         clearAuthState();
       } else {
-        console.error('Failed to load local profile:', error);
-        setSession({ access_token: accessToken, token_type: 'bearer' });
+        setLoadError(getErrorMessage(error, 'Profilni yuklab boʻlmadi'));
       }
     } finally {
       setLoading(false);
@@ -102,44 +85,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearAuthState]);
 
   const signOut = useCallback(async () => {
-    clearAuthState();
+    try {
+      await apiClient.post('/auth/logout');
+      clearAuthState();
+    } catch (error: unknown) {
+      // Server sessiyasi yopilmagan boʻlsa, "chiqdingiz" deb koʻrsatilmaydi.
+      toast.error(getErrorMessage(error, 'Tizimdan chiqib boʻlmadi'));
+    }
   }, [clearAuthState]);
 
   useEffect(() => {
+    // Oldingi versiyadan qolgan tokenlar brauzerdan oʻchiriladi.
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
     void loadProfile();
   }, [loadProfile]);
 
-  // client.ts dagi refresh-token muvaffaqiyatsiz bo'lganda yoki
-  // refresh_token umuman topilmaganda shu event tashlanadi.
-  // Endi uni ushlab, holatni tozalab, login sahifasiga qaytaramiz.
+  // Istalgan soʻrov 401 olsa, kirish sahifasiga qaytiladi.
   useEffect(() => {
-    const handleUnauthorized = () => {
-      clearAuthState();
-      if (window.location.pathname !== '/auth') {
-        window.location.href = '/auth';
-      }
-    };
-
-    window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    window.addEventListener('auth:unauthorized', clearAuthState);
+    return () => window.removeEventListener('auth:unauthorized', clearAuthState);
   }, [clearAuthState]);
 
   useEffect(() => {
-    if (!session) {
+    if (!profile) {
       return;
     }
 
-    const handleActivity = () => {
-      markSessionActivity();
-    };
-
     const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'mousemove', 'touchstart', 'scroll'];
     for (const event of events) {
-      window.addEventListener(event, handleActivity, { passive: true });
+      window.addEventListener(event, markSessionActivity, { passive: true });
     }
 
     const timer = window.setInterval(() => {
-      const lastActivityAt = Number(localStorage.getItem('lastActivityAt') ?? 0);
+      const lastActivityAt = Number(localStorage.getItem(ACTIVITY_KEY) ?? 0);
       if (!lastActivityAt || Date.now() - lastActivityAt >= IDLE_TIMEOUT_MS) {
         void signOut();
       }
@@ -147,18 +126,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       for (const event of events) {
-        window.removeEventListener(event, handleActivity);
+        window.removeEventListener(event, markSessionActivity);
       }
       window.clearInterval(timer);
     };
-  }, [session, signOut]);
+  }, [profile, signOut]);
 
   const value: AuthState = {
-    user,
-    session,
+    user: profile,
     profile,
     roles,
     loading,
+    loadError,
     companyId: profile?.company_id ?? null,
     isAdmin: roles.includes('admin'),
     hasRole: (r) => roles.includes(r),

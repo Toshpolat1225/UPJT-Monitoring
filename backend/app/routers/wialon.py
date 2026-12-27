@@ -7,6 +7,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.access import ALL_ROLES
 from app.core.config import settings
 from app.core.security import require_role
 from app.models.user import User
@@ -328,9 +329,7 @@ def _unit_payload(unit: dict[str, Any]) -> WialonUnit:
 
 @router.get("/units", response_model=FleetResponse)
 def get_fleet_units(
-    current_user: User = Depends(
-        require_role("admin", "gsm", "operator", "master", "management")
-    ),
+    current_user: User = Depends(require_role(*ALL_ROLES)),
 ):
     del current_user
     client = _client()
@@ -370,9 +369,7 @@ def get_unit_message_history(
     unit_id: int,
     from_ts: int = Query(ge=0),
     to_ts: int = Query(ge=0),
-    current_user: User = Depends(
-        require_role("admin", "gsm", "operator", "master", "management")
-    ),
+    current_user: User = Depends(require_role(*ALL_ROLES)),
 ):
     del current_user
     if to_ts <= from_ts:
@@ -414,9 +411,7 @@ def get_unit_message_history(
 
 @router.get("/reports/options", response_model=WialonReportOptions)
 def get_report_options(
-    current_user: User = Depends(
-        require_role("admin", "gsm", "operator", "master", "management")
-    ),
+    current_user: User = Depends(require_role(*ALL_ROLES)),
 ):
     del current_user
     client = _client()
@@ -478,9 +473,7 @@ def get_report_options(
 @router.post("/reports/run", response_model=WialonReportResponse)
 def run_wialon_report(
     request: WialonReportRequest,
-    current_user: User = Depends(
-        require_role("admin", "gsm", "operator", "master", "management")
-    ),
+    current_user: User = Depends(require_role(*ALL_ROLES)),
 ):
     del current_user
     if request.to_ts <= request.from_ts:

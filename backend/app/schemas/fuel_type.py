@@ -1,6 +1,9 @@
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, UUID4
+from typing import Literal
+
+from app.schemas.base import Code, Name, RequestModel
 
 
 class FuelTypeBase(BaseModel):
@@ -9,14 +12,16 @@ class FuelTypeBase(BaseModel):
     unit: str = "litr"
 
 
-class FuelTypeCreate(FuelTypeBase):
-    pass
+class FuelTypeCreate(FuelTypeBase, RequestModel):
+    code: Code
+    name_uz: Name
+    unit: Literal["litr", "m3"] = "litr"
 
 
-class FuelTypeUpdate(BaseModel):
-    code: str | None = None
-    name_uz: str | None = None
-    unit: str | None = None
+class FuelTypeUpdate(RequestModel):
+    code: Code | None = None
+    name_uz: Name | None = None
+    unit: Literal["litr", "m3"] | None = None
 
 
 class FuelTypeRead(FuelTypeBase):

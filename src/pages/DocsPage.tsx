@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { searchKey } from '../lib/search';
 import { useI18n } from '../lib/i18n';
 import { BookOpen, Code2, Search } from 'lucide-react';
 
@@ -8,12 +9,12 @@ const userArticles: Article[] = [
   {
     id: 'overview',
     title: "Tizim haqida",
-    body: "Yoqilg'i sarfi — UPJT bo'yicha yoqilg'ining kunlik harakati, limit va faktini hisobga oluvchi monitoring tizimi. Asosiy maqsad: har bir texnika va bo'lim bo'yicha sarfni nazorat qilish, limitdan oshishni aniqlash, hisobotlarni avtomatlashtirish.",
+    body: "Yoqilgʻi sarfi — UPJT boʻyicha yoqilgʻining kunlik harakati, limit va faktini hisobga oluvchi monitoring tizimi. Asosiy maqsad: har bir texnika va boʻlim boʻyicha sarfni nazorat qilish, limitdan oshishni aniqlash, hisobotlarni avtomatlashtirish.",
   },
   {
     id: 'hierarchy',
     title: 'Iyerarxiya',
-    body: "Yoqilg'i turi → Sex (Department) → Bo'lim (Subdivision) → Texnika (Vehicle). Sex jamlamasi — uning bo'limlari yig'indisi. Bo'lim jamlamasi — texnika kiritmalari yig'indisi.",
+    body: "Yoqilgʻi turi → Sex (Department) → Boʻlim (Subdivision) → Texnika (Vehicle). Sex jamlamasi — uning boʻlimlari yigʻindisi. Boʻlim jamlamasi — texnika kiritmalari yigʻindisi.",
   },
   {
     id: 'day',
@@ -23,17 +24,17 @@ const userArticles: Article[] = [
   {
     id: 'entries',
     title: 'Kunlik kiritish',
-    body: "Har bir texnika uchun: boshlang'ich qoldiq, AYOQSHdan qabul, boshqalardan qabul, boshqalarga uzatildi, sarf (fakt), yakuniy qoldiq. Yakuniy qoldiq = boshlang'ich + qabul − uzatish − sarf.",
+    body: "Har bir texnika uchun: boshlangʻich qoldiq, AYOQSHdan qabul, boshqalardan qabul, boshqalarga uzatildi, sarf (fakt), yakuniy qoldiq. Yakuniy qoldiq = boshlangʻich + qabul − uzatish − sarf.",
   },
   {
     id: 'limits',
     title: 'Limitlar',
-    body: "Limit oylik tarzda Sex × Yoqilg'i turi (ixtiyoriy ravishda Bo'lim) bo'yicha kiritiladi. Kunlik limit = oylik / oydagi kunlar soni. Foiz = Fakt / Limit × 100.",
+    body: "Limit oylik tarzda Sex × Yoqilgʻi turi (ixtiyoriy ravishda Boʻlim) boʻyicha kiritiladi. Kunlik limit = oylik / oydagi kunlar soni. Foiz = Fakt / Limit × 100.",
   },
   {
     id: 'dashboard',
     title: 'Boshqaruv paneli',
-    body: "Bugungi va oylik fakt, limit, og'ish va foiz; sex/bo'lim/yoqilg'i turi kesimida diagrammalar; drill-down: Yoqilg'i → Sex → Bo'lim.",
+    body: "Bugungi va oylik fakt, limit, ogʻish va foiz; sex/boʻlim/yoqilgʻi turi kesimida diagrammalar; drill-down: Yoqilgʻi → Sex → Boʻlim.",
   },
   {
     id: 'alerts',
@@ -43,12 +44,12 @@ const userArticles: Article[] = [
   {
     id: 'audit',
     title: 'Audit jurnali',
-    body: "Barcha CREATE/UPDATE/DELETE amallari foydalanuvchi, vaqt va o'zgarishlar bilan saqlanadi. Admin/GSM/Operator ko'ra oladi.",
+    body: "Hozircha faqat foydalanuvchilarni boshqarish amallari (yaratish, oʻzgartirish, holat, parol, oʻchirish) jurnalga yoziladi. Admin/GSM/Operator koʻra oladi.",
   },
   {
     id: 'roles',
     title: 'Rollar va ruxsatlar',
-    body: "admin — to'liq boshqaruv. gsm — limitlar va yozuvlar. operator — yozuvlar va ma'lumotnomalar. master — faqat o'z sexining yozuvlari. management — faqat dashboard ko'rish.",
+    body: "admin — toʻliq boshqaruv. gsm — yozuvlar, limitlar, yoqilgʻi matritsasi, audit. operator — yozuvlar, ma'lumotnomalar, yoqilgʻi matritsasi, audit. master — yozuvlar va limitlarda faqat oʻz sexi (boshqa roli boʻlmasa). management — koʻrish; server unga limit va yoqilgʻi matritsasini oʻzgartirishga ham ruxsat beradi.",
   },
 ];
 
@@ -56,22 +57,22 @@ const devArticles: Article[] = [
   {
     id: 'arch',
     title: 'Arxitektura',
-    body: "Frontend: React + Vite + Tailwind CSS. Backend: FastAPI (Python) + SQLAlchemy. Ma'lumotlar bazasi: local PostgreSQL. Auth: local FastAPI JWT.",
+    body: "Frontend: React + Vite + Tailwind CSS. Backend: FastAPI (Python) + SQLAlchemy. Ma'lumotlar bazasi: PostgreSQL. Sessiya: serverda saqlanadi, brauzerda faqat httpOnly cookie.",
   },
   {
     id: 'schema',
     title: "Ma'lumotlar bazasi sxemasi",
-    body: "Jadvallar: departments, sections, fuel_types, vehicles, profiles, user_roles, monthly_limits, daily_entries, audit_log, role_permissions. Enumlar: app_role, fuel_unit.",
+    body: "Jadvallar: companies, departments, sections, fuel_types, vehicles, vehicle_fuel_types, department_fuel_matrix, users, profiles, roles, user_roles, user_sessions, login_attempts, monthly_limits, daily_entries, audit_log. Sxema Alembic migratsiyalari bilan boshqariladi.",
   },
   {
-    id: 'rls',
-    title: 'RLS siyosati',
-    body: "Barcha jadvallarda RLS yoqilgan. has_role() funksiyasi orqali rol tekshiruvi. Master roli faqat o'z sexining ma'lumotlarini ko'radi.",
+    id: 'access',
+    title: 'Ruxsatlarni tekshirish',
+    body: "Har bir soʻrov serverda tekshiriladi (backend/app/core/access.py). Interfeys faqat tugmalarni yashiradi.",
   },
   {
-    id: 'triggers',
-    title: 'Triggerlar',
-    body: "handle_new_user — yangi foydalanuvchi uchun profil yaratish. log_daily_entry_changes — daily_entries o'zgarishlarini audit_log'ga yozish. set_updated_at — updated_at maydonini avtomatik yangilash.",
+    id: 'balances',
+    title: 'Qoldiq zanjiri',
+    body: "Boshlangʻich va yakuniy qoldiqni server hisoblaydi: texnika va yoqilgʻi turi boʻyicha oldingi yozuvdan olinadi. Manfiy qoldiqqa olib keladigan amal rad etiladi.",
   },
 ];
 
@@ -85,10 +86,10 @@ export function DocsPage() {
 
   const filtered = useMemo(() => {
     if (!search) return articles;
-    const q = search.toLowerCase();
+    const q = searchKey(search);
     return articles.filter((a) => {
-      const title = a.title.toLowerCase();
-      const body = a.body.toLowerCase();
+      const title = searchKey(a.title);
+      const body = searchKey(a.body);
       return title.includes(q) || body.includes(q);
     });
   }, [articles, search]);

@@ -1,10 +1,18 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
+
 from app.core.config import settings
-from app.core.database import Base, SessionLocal, engine
+from app.core.database import SessionLocal
 from app.models.enums import AppRole
 from app.models.user import Role
-from app.routers import audit, auth, dashboard, entries, fuel_matrix, limits, master_data, permissions, users, wialon
+from app.routers import audit, auth, entries, fuel_matrix, limits, master_data, users, wialon
+
+logger = logging.getLogger(__name__)
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 def ensure_default_roles() -> None:
@@ -22,26 +30,38 @@ app = FastAPI(
     title=settings.APP_NAME,
     description="Fuel & Transport Monitoring System API",
     version="1.0.0",
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if settings.DEBUG else None,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type", "X-Requested-With"],
 )
 
-app.include_router(auth.router)
-app.include_router(users.router)
-app.include_router(entries.router)
-app.include_router(dashboard.router)
-app.include_router(limits.router)
-app.include_router(master_data.router)
-app.include_router(fuel_matrix.router)
-app.include_router(permissions.router)
-app.include_router(audit.router)
-app.include_router(wialon.router)
+
+@app.middleware("http")
+async def require_xhr_header(request: Request, call_next):
+    """CSRF: boshqa sayt formasi bu sarlavhani qo'sha olmaydi."""
+    if request.method not in SAFE_METHODS and request.headers.get("x-requested-with") != "XMLHttpRequest":
+        return JSONResponse({"detail": "CSRF check failed"}, status_code=403)
+    return await call_next(request)
+
+
+@app.exception_handler(IntegrityError)
+async def integrity_error_handler(request: Request, error: IntegrityError):
+    logger.warning("Integrity error on %s %s: %s", request.method, request.url.path, type(error.orig).__name__)
+    return JSONResponse(
+        {"detail": "Record conflicts with existing data or is still referenced"}, status_code=409
+    )
+
+
+for module in (auth, users, entries, limits, master_data, fuel_matrix, audit, wialon):
+    app.include_router(module.router)
 
 
 @app.on_event("startup")

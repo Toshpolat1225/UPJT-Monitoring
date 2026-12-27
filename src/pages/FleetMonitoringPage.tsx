@@ -105,7 +105,7 @@ function formatNumber(value: number | null, fractionDigits = 1): string {
 }
 
 function formatDate(value: string | null): string {
-  if (!value) return 'Xabar yo‘q';
+  if (!value) return 'Xabar yoʻq';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat('uz-UZ', {
@@ -140,9 +140,9 @@ function StatusBadge({ status }: { status: FleetUnit['status'] }) {
   }[status];
   const label = {
     moving: 'Harakatda',
-    stopped: 'To‘xtagan',
+    stopped: 'Toʻxtagan',
     stale: 'Xabar eskirgan',
-    no_data: 'Ma’lumot yo‘q',
+    no_data: 'Ma’lumot yoʻq',
   }[status];
 
   return <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${style}`}>{label}</span>;
@@ -193,7 +193,7 @@ export function FleetMonitoringPage() {
       setFleet(data);
       setHistoryUnitId((current) => current || String(data.units[0]?.id ?? ''));
     } catch (loadError: unknown) {
-      setError(getErrorMessage(loadError, 'Wialon ma’lumotlarini yuklab bo‘lmadi.'));
+      setError(getErrorMessage(loadError, 'Wialon ma’lumotlarini yuklab boʻlmadi.'));
     } finally {
       loadingRef.current = false;
       setLoading(false);
@@ -224,7 +224,7 @@ export function FleetMonitoringPage() {
         }
       })
       .catch((loadError: unknown) => {
-        setReportOptionsError(getErrorMessage(loadError, 'Wialon hisobot shablonlarini olib bo‘lmadi.'));
+        setReportOptionsError(getErrorMessage(loadError, 'Wialon hisobot shablonlarini olib boʻlmadi.'));
       })
       .finally(() => setReportOptionsLoading(false));
   }, [tab, reportOptions, reportOptionsLoading, reportOptionsRequested]);
@@ -272,7 +272,7 @@ export function FleetMonitoringPage() {
     const fromTs = Math.floor(new Date(historyFrom).getTime() / 1000);
     const toTs = Math.floor(new Date(historyTo).getTime() / 1000);
     if (!historyUnitId || !Number.isFinite(fromTs) || !Number.isFinite(toTs) || toTs <= fromTs) {
-      setHistoryError('Texnika va to‘g‘ri vaqt oralig‘ini tanlang.');
+      setHistoryError('Texnika va toʻgʻri vaqt oraligʻini tanlang.');
       return;
     }
 
@@ -284,7 +284,7 @@ export function FleetMonitoringPage() {
       );
       setHistory(data);
     } catch (loadError: unknown) {
-      setHistoryError(getErrorMessage(loadError, 'Xabarlar tarixini yuklab bo‘lmadi.'));
+      setHistoryError(getErrorMessage(loadError, 'Xabarlar tarixini yuklab boʻlmadi.'));
     } finally {
       setHistoryLoading(false);
     }
@@ -297,7 +297,7 @@ export function FleetMonitoringPage() {
     const fromTs = Math.floor(new Date(reportFrom).getTime() / 1000);
     const toTs = Math.floor(new Date(reportTo).getTime() / 1000);
     if (!selectedTemplate || !reportTargetId || !Number.isFinite(fromTs) || !Number.isFinite(toTs) || toTs <= fromTs) {
-      setReportError('Hisobot shabloni, obyekt va to‘g‘ri vaqt oralig‘ini tanlang.');
+      setReportError('Hisobot shabloni, obyekt va toʻgʻri vaqt oraligʻini tanlang.');
       return;
     }
 
@@ -312,7 +312,7 @@ export function FleetMonitoringPage() {
       });
       setReportResult(data);
     } catch (loadError: unknown) {
-      setReportError(getErrorMessage(loadError, 'Wialon hisobotini bajarib bo‘lmadi.'));
+      setReportError(getErrorMessage(loadError, 'Wialon hisobotini bajarib boʻlmadi.'));
     } finally {
       setReportLoading(false);
     }
@@ -336,7 +336,7 @@ export function FleetMonitoringPage() {
           <p className="mb-1 text-sm font-medium text-primary">Wialon GPS</p>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Transport monitoringi</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Jonli telemetriya · sahifa ochiq bo‘lganda har 60 soniyada yangilanadi
+            Jonli telemetriya · sahifa ochiq boʻlganda har 60 soniyada yangilanadi
           </p>
         </div>
         <button
@@ -378,7 +378,7 @@ export function FleetMonitoringPage() {
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
           {error}
           {error.includes('not configured') && (
-            <span className="mt-1 block">Backend muhitiga WIALON_TOKEN o‘zgaruvchisini qo‘shish kerak.</span>
+            <span className="mt-1 block">Backend muhitiga WIALON_TOKEN oʻzgaruvchisini qoʻshish kerak.</span>
           )}
         </div>
       )}
@@ -389,7 +389,7 @@ export function FleetMonitoringPage() {
             {[
               { label: 'Jami texnika', value: loading ? '…' : String(fleet?.unit_count ?? 0), icon: Truck, tone: 'text-primary bg-primary/10' },
               { label: 'Oxirgi xabarda harakatda', value: loading ? '…' : String(movingCount), icon: Activity, tone: 'text-emerald-600 bg-emerald-500/10' },
-              { label: 'Oxirgi xabarda to‘xtagan', value: loading ? '…' : String(stoppedCount), icon: Signal, tone: 'text-amber-600 bg-amber-500/10' },
+              { label: 'Oxirgi xabarda toʻxtagan', value: loading ? '…' : String(stoppedCount), icon: Signal, tone: 'text-amber-600 bg-amber-500/10' },
               { label: 'Xabari 24 soatdan eski', value: loading ? '…' : String(staleCount), icon: Clock3, tone: 'text-orange-600 bg-orange-500/10' },
               { label: 'Eng yuqori tezlik', value: loading ? '…' : hasSpeedData ? `${formatNumber(maxSpeed)} km/soat` : '—', icon: Gauge, tone: 'text-sky-600 bg-sky-500/10' },
             ].map(({ label, value, icon: Icon, tone }) => (
@@ -419,9 +419,9 @@ export function FleetMonitoringPage() {
               <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={inputClass}>
                 <option value="all">Barcha holatlar</option>
                 <option value="moving">Harakatda</option>
-                <option value="stopped">To‘xtagan</option>
+                <option value="stopped">Toʻxtagan</option>
                 <option value="stale">Xabar eskirgan</option>
-                <option value="no_data">Ma’lumot yo‘q</option>
+                <option value="no_data">Ma’lumot yoʻq</option>
               </select>
             </label>
             <p className="pb-2 text-xs text-muted-foreground">
@@ -433,7 +433,7 @@ export function FleetMonitoringPage() {
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <h2 className="font-semibold text-foreground">Texnikalar</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">Ko‘rsatilmoqda: {filteredUnits.length} / {units.length}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Koʻrsatilmoqda: {filteredUnits.length} / {units.length}</p>
               </div>
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Clock3 className="h-3.5 w-3.5" /> Xabar vaqti Toshkent vaqti bilan
@@ -497,7 +497,7 @@ export function FleetMonitoringPage() {
                             onClick={() => setExpandedUnit(expandedUnit === unit.id ? null : unit.id)}
                             className="rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10"
                           >
-                            {expandedUnit === unit.id ? 'Yopish' : `${unit.sensors.length} ta ko‘rish`}
+                            {expandedUnit === unit.id ? 'Yopish' : `${unit.sensors.length} ta koʻrish`}
                           </button>
                         </td>
                       </tr>
@@ -517,7 +517,7 @@ export function FleetMonitoringPage() {
                                   </div>
                                 ))}
                               </div>
-                            ) : <p className="text-sm text-muted-foreground">Oxirgi xabarda sensor parametrlari yo‘q.</p>}
+                            ) : <p className="text-sm text-muted-foreground">Oxirgi xabarda sensor parametrlari yoʻq.</p>}
                           </td>
                         </tr>,
                       ];
@@ -551,7 +551,7 @@ export function FleetMonitoringPage() {
               Xabarlarni olish
             </button>
           </form>
-          <p className="text-xs text-muted-foreground">Wialon xabarlari UTC vaqtida so‘raladi va Toshkent vaqti bilan ko‘rsatiladi. Bitta so‘rov oralig‘i 31 kundan oshmasin.</p>
+          <p className="text-xs text-muted-foreground">Wialon xabarlari UTC vaqtida soʻraladi va Toshkent vaqti bilan koʻrsatiladi. Bitta soʻrov oraligʻi 31 kundan oshmasin.</p>
           {historyError && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{historyError}</div>}
           {history && (
             <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
@@ -605,7 +605,7 @@ export function FleetMonitoringPage() {
           {!history && !historyError && !historyLoading && (
             <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
               <Fuel className="mx-auto mb-3 h-8 w-8 opacity-50" />
-              Texnika va vaqt oralig‘ini tanlab, xabarlar tarixini yuklang.
+              Texnika va vaqt oraligʻini tanlab, xabarlar tarixini yuklang.
             </div>
           )}
         </div>
@@ -649,7 +649,7 @@ export function FleetMonitoringPage() {
                   Hisobotni bajarish
                 </button>
               </form>
-              <p className="text-xs text-muted-foreground">Wialon akkauntidagi mavjud report shablonlari ishlatiladi. Bitta hisobot oralig‘i 31 kundan oshmaydi; natija har bir jadval uchun 2 500, jami 5 000 qator bilan chegaralangan.</p>
+              <p className="text-xs text-muted-foreground">Wialon akkauntidagi mavjud report shablonlari ishlatiladi. Bitta hisobot oraligʻi 31 kundan oshmaydi; natija har bir jadval uchun 2 500, jami 5 000 qator bilan chegaralangan.</p>
               {reportOptionsLoading && <div className="flex items-center gap-2 rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />Hisobot shablonlari olinmoqda...</div>}
               {reportOptionsError && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
@@ -710,7 +710,7 @@ export function FleetMonitoringPage() {
                             )}
                           </table>
                         </div>
-                      ) : <div className="p-8 text-center text-sm text-muted-foreground">Tanlangan davrda qator yo‘q.</div>}
+                      ) : <div className="p-8 text-center text-sm text-muted-foreground">Tanlangan davrda qator yoʻq.</div>}
                     </div>
                   ))}
                 </div>

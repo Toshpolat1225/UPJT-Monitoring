@@ -10,7 +10,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
-      - "0.0.0.0:5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - fuel_postgres_data:/var/lib/postgresql/data/pgdata
       - fuel_wal_archive:/var/lib/postgresql/wal-archive
@@ -84,6 +84,8 @@ services:
       - ALL
     networks:
       - fuel_internal
+      # "db" xizmati fuel_default tarmog'ida ham bo'lishi mumkin.
+      - fuel_default
 
   nginx:
     image: fuel-nginx-local
@@ -107,7 +109,7 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - fuel_prometheus_data:/prometheus
       - ./src/monitoring-prometheus.yml:/etc/prometheus/prometheus.yml:ro

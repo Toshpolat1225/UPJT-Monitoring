@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState, Fragment } from 'react';
+import { useCallback, useEffect, useMemo, useState, Fragment } from 'react';
 import apiClient from '../lib/client';
-import { type AuditLog, type Profile, type Department, type Section, type Vehicle, type FuelType } from '../types';
+import { LoadError } from '../components/LoadError';
+import { getErrorMessage } from '../lib/errorMessage';
+import { searchKey } from '../lib/search';
+import { localDate } from '../lib/date';
+import { type AuditLog, type Department, type Section, type Vehicle, type FuelType } from '../types';
 import { useI18n } from '../lib/i18n';
 import { ChevronDown, ChevronRight, ArrowUpDown, RotateCcw } from 'lucide-react';
 
@@ -23,13 +27,12 @@ function normalizeAction(a: string) {
 export function AuditPage() {
   const { t } = useI18n();
   const [rows, setRows] = useState<AuditLog[]>([]);
-  const [profiles, setProfiles] = useState<Record<string, Profile>>({});
   const [depts, setDepts] = useState<Record<string, Department>>({});
   const [secs, setSecs] = useState<Record<string, Section>>({});
   const [vehs, setVehs] = useState<Record<string, Vehicle>>({});
   const [fuels, setFuels] = useState<Record<string, FuelType>>({});
-  const [rolesMap, setRolesMap] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -42,12 +45,12 @@ export function AuditPage() {
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      const [a, p, d, s, v, f] = await Promise.all([
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [a, d, s, v, f] = await Promise.all([
         apiClient.get('/audit/audit-log', { params: { limit: 2000 } }),
-        apiClient.get('/users'),
         apiClient.get('/master-data/departments'),
         apiClient.get('/master-data/sections'),
         apiClient.get('/master-data/vehicles'),
@@ -56,31 +59,41 @@ export function AuditPage() {
       setRows((a.data ?? []) as AuditLog[]);
       const toMap = <T extends { id: string }>(arr: T[] | null) =>
         Object.fromEntries((arr ?? []).map((x) => [x.id, x])) as Record<string, T>;
-      setProfiles(toMap((p.data ?? []) as Array<Profile & { roles?: string[] }>));
       setDepts(toMap((d.data ?? []) as Department[]));
       setSecs(toMap((s.data ?? []) as Section[]));
       setVehs(toMap((v.data ?? []) as Vehicle[]));
       setFuels(toMap((f.data ?? []) as FuelType[]));
-      const rmap: Record<string, string[]> = {};
-      ((p.data ?? []) as Array<Profile & { roles?: string[] }>).forEach((profile) => {
-        rmap[profile.id] = Array.isArray(profile.roles) ? profile.roles : [];
-      });
-      setRolesMap(rmap);
+    } catch (error: unknown) {
+      setLoadError(getErrorMessage(error, 'Jurnalni yuklab boʻlmadi'));
+    } finally {
       setLoading(false);
-    })();
+    }
   }, []);
+
+  useEffect(() => { void load(); }, [load]);
 
   const ln = (row: { name_uz?: string | null } | undefined) => {
     if (!row) return '—';
     return row.name_uz || '—';
   };
 
+  // Jurnal yozuvlarida uchragan foydalanuvchilar (toʻliq roʻyxat faqat adminga ochiq).
+  const profiles = useMemo(() => {
+    const map: Record<string, { id: string; full_name: string | null; department_id: string | null; roles: string[] }> = {};
+    for (const r of rows) {
+      if (r.user_id) {
+        map[r.user_id] = { id: r.user_id, full_name: r.user_name, department_id: r.user_department_id, roles: r.user_roles };
+      }
+    }
+    return map;
+  }, [rows]);
+
   const userName = (uid: string | null) => {
     if (!uid) return '—';
     const p = profiles[uid];
-    return p?.full_name || p?.email || uid.slice(0, 8);
+    return p?.full_name || uid.slice(0, 8);
   };
-  const userRoles = (uid: string | null) => (uid ? (rolesMap[uid] ?? []) : []);
+  const userRoles = (uid: string | null) => (uid ? (profiles[uid]?.roles ?? []) : []);
   const userDept = (uid: string | null) => {
     const p = uid ? profiles[uid] : undefined;
     return p?.department_id ? ln(depts[p.department_id]) : '—';
@@ -96,29 +109,29 @@ export function AuditPage() {
     const sec = d.section_id ? ln(secs[d.section_id]) : null;
     if (tbl === 'daily_entries') {
       const target = veh || dept || '';
-      if (act === 'CREATE') return `${target} uchun kunlik yozuv qo'shildi`;
+      if (act === 'CREATE') return `${target} uchun kunlik yozuv qoʻshildi`;
       if (act === 'UPDATE') return `${target} uchun kunlik yozuv yangilandi`;
-      if (act === 'DELETE') return `${target} uchun yozuv o'chirildi`;
+      if (act === 'DELETE') return `${target} uchun yozuv oʻchirildi`;
     }
     if (tbl === 'monthly_limits') {
       const target = [dept, sec, fuel].filter(Boolean).join(' / ');
-      if (act === 'CREATE') return `Limit qo'shildi: ${target}`;
+      if (act === 'CREATE') return `Limit qoʻshildi: ${target}`;
       if (act === 'UPDATE') return `Limit yangilandi: ${target}`;
-      if (act === 'DELETE') return `Limit o'chirildi: ${target}`;
+      if (act === 'DELETE') return `Limit oʻchirildi: ${target}`;
     }
     if (tbl === 'vehicles') {
       const name = d.code && d.name_uz ? `${d.code} ${d.name_uz}` : (d.name_uz || d.code || '');
-      if (act === 'DELETE') return `Texnika o'chirildi: ${name}`;
-      if (act === 'CREATE') return `Texnika qo'shildi: ${name}`;
+      if (act === 'DELETE') return `Texnika oʻchirildi: ${name}`;
+      if (act === 'CREATE') return `Texnika qoʻshildi: ${name}`;
       if (act === 'UPDATE') return `Texnika yangilandi: ${name}`;
     }
     if (tbl === 'departments' || tbl === 'sections' || tbl === 'fuel_types') {
       const name = d.name_uz || d.name || d.code || '';
-      const labelUz: Record<string, string> = { departments: 'Sex', sections: "Bo'lim", fuel_types: "Yoqilg'i" };
+      const labelUz: Record<string, string> = { departments: 'Sex', sections: "Boʻlim", fuel_types: "Yoqilgʻi" };
       const label = labelUz[tbl];
-      if (act === 'CREATE') return `${label}: ${name} qo'shildi`;
+      if (act === 'CREATE') return `${label}: ${name} qoʻshildi`;
       if (act === 'UPDATE') return `${label}: ${name} yangilandi`;
-      if (act === 'DELETE') return `${label}: ${name} o'chirildi`;
+      if (act === 'DELETE') return `${label}: ${name} oʻchirildi`;
     }
     if (act === 'LOGIN') return 'Tizimga kirdi';
     if (act === 'LOGOUT') return 'Tizimdan chiqdi';
@@ -130,9 +143,9 @@ export function AuditPage() {
   const allDepts = useMemo(() => Object.values(depts), [depts]);
   const allRolesList = useMemo(() => {
     const set = new Set<string>();
-    Object.values(rolesMap).forEach((rs) => rs.forEach((r) => set.add(r)));
+    Object.values(profiles).forEach((p) => p.roles.forEach((r) => set.add(r)));
     return Array.from(set);
-  }, [rolesMap]);
+  }, [profiles]);
   const allActions = useMemo(() => {
     const set = new Set<string>();
     rows.forEach((r) => set.add(normalizeAction(r.action)));
@@ -151,19 +164,20 @@ export function AuditPage() {
       if (fRole !== 'all') {
         if (!userRoles(r.user_id).includes(fRole)) return false;
       }
-      if (dateFrom && r.created_at < dateFrom) return false;
-      if (dateTo && r.created_at > dateTo + 'T23:59:59') return false;
+      const day = localDate(new Date(r.created_at));
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
       if (search) {
-        const q = search.toLowerCase();
-        const hay = [userName(r.user_id), r.table_name, act, describe(r), JSON.stringify(r.details || {})].join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
+        const q = searchKey(search);
+        const hay = [userName(r.user_id), r.table_name, act, describe(r), JSON.stringify(r.details || {})].join(' ');
+        if (!searchKey(hay).includes(q)) return false;
       }
       return true;
     });
     out = out.sort((a, b) => sortDesc ? b.created_at.localeCompare(a.created_at) : a.created_at.localeCompare(b.created_at));
     return out;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, fAction, fUser, fDept, fRole, dateFrom, dateTo, search, sortDesc, profiles, rolesMap, depts, vehs, fuels, secs]);
+  }, [rows, fAction, fUser, fDept, fRole, dateFrom, dateTo, search, sortDesc, profiles, depts, vehs, fuels, secs]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -212,6 +226,8 @@ export function AuditPage() {
     return null;
   };
 
+  if (loadError) return <LoadError message={loadError} onRetry={() => void load()} />;
+
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('audit')}</h1>
@@ -232,7 +248,7 @@ export function AuditPage() {
           <select value={fUser} onChange={(e) => setFUser(e.target.value)}
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary">
             <option value="all">{t('all')} — {t('user')}</option>
-            {allUsers.map((u) => <option key={u.id} value={u.id}>{u.full_name || u.email || u.id.slice(0, 8)}</option>)}
+            {allUsers.map((u) => <option key={u.id} value={u.id}>{u.full_name || u.id.slice(0, 8)}</option>)}
           </select>
           <select value={fRole} onChange={(e) => setFRole(e.target.value)}
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary">

@@ -9,6 +9,6 @@ if command -v alembic >/dev/null 2>&1 && [ -f alembic.ini ]; then
 fi
 
 echo "Starting API..."
-# Execute the main command (gunicorn)
+# Execute the main command (uvicorn)
 # This ensures that the entrypoint script runs and then passes control to the CMD in the Dockerfile
 exec "$@"

@@ -1,7 +1,7 @@
-FROM alpine:3.18
+FROM alpine:3.22
 
 # Install necessary packages: postgresql-client for pg_dump, and cron
-RUN apk add --no-cache postgresql-client openssl busybox-suid
+RUN apk add --no-cache postgresql15-client openssl busybox-suid
 
 # Copy the backup script and make it executable
 COPY backup.sh /usr/local/bin/backup.sh

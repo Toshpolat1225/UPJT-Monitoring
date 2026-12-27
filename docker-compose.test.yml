@@ -1,0 +1,32 @@
+# Faqat testlar uchun. Ishlayotgan tizim va uning bazasiga tegmaydi.
+#   docker compose -f docker-compose.test.yml run --rm tests
+#   docker compose -f docker-compose.test.yml down
+name: fuel-codex-test
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      # Tashqariga port ochilmaydi, ma'lumot xotirada: parol kerak emas.
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: fuel_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d fuel_test"]
+      interval: 2s
+      retries: 30
+
+  tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.test
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres@db:5432/fuel_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./backend:/app:ro
+    command: pytest -q -p no:cacheprovider tests

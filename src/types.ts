@@ -13,6 +13,8 @@ export interface Profile {
   id: string;
   full_name: string | null;
   email: string | null;
+  ad_login: string | null;
+  has_password: boolean;
   department_id: string | null;
   company_id: string | null;
   roles: AppRole[];
@@ -103,14 +105,9 @@ export interface AuditLog {
   row_id: string | null;
   details: Record<string, unknown> | null;
   created_at: string;
-}
-
-export interface RolePermission {
-  id: string;
-  role: AppRole;
-  module: string;
-  permission: string;
-  allowed: boolean;
+  user_name: string | null;
+  user_roles: string[];
+  user_department_id: string | null;
 }
 
 export interface DepartmentFuelMatrix {

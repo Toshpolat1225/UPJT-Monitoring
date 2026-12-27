@@ -2,12 +2,12 @@
 FROM node:20-alpine AS frontend-builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY . .
 RUN npm run build
 
 # Stage 2: Set up the Nginx server
-FROM nginx:1.25-alpine AS server
+FROM nginx:1.30-alpine AS server
 
 
 # Remove default Nginx configuration

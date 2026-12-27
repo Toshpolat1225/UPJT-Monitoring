@@ -1,11 +1,17 @@
 import uuid
-from sqlalchemy import Column, Integer, Numeric, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, Numeric, DateTime, ForeignKey, CheckConstraint, Index, func
 from sqlalchemy.dialects.postgresql import UUID
 from app.core.database import Base
 
 
 class MonthlyLimit(Base):
     __tablename__ = "monthly_limits"
+    __table_args__ = (
+        CheckConstraint("month BETWEEN 1 AND 12", name="ck_monthly_limits_month"),
+        CheckConstraint("limit_value >= 0", name="ck_monthly_limits_value"),
+        Index("uq_monthly_limits_period", "department_id", "section_id", "fuel_type_id", "year", "month",
+              unique=True, postgresql_nulls_not_distinct=True),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid())
     department_id = Column(UUID(as_uuid=True), ForeignKey("departments.id", ondelete="CASCADE"), nullable=False)

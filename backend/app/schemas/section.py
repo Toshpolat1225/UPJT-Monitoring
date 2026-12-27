@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, UUID4
 
+from app.schemas.base import Name, RequestModel
+
 
 class SectionBase(BaseModel):
     department_id: UUID4
@@ -9,14 +11,15 @@ class SectionBase(BaseModel):
     name_uz: str
 
 
-class SectionCreate(SectionBase):
-    pass
+class SectionCreate(SectionBase, RequestModel):
+    name: Name
+    name_uz: Name
 
 
-class SectionUpdate(BaseModel):
+class SectionUpdate(RequestModel):
     department_id: UUID4 | None = None
-    name: str | None = None
-    name_uz: str | None = None
+    name: Name | None = None
+    name_uz: Name | None = None
 
 
 class SectionRead(SectionBase):

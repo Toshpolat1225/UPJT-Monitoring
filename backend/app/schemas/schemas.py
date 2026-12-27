@@ -1,288 +1,145 @@
-from pydantic import BaseModel, EmailStr, UUID4
-from datetime import datetime, date
-from typing import Optional, List
-from decimal import Decimal
+from datetime import date, datetime
+from typing import Annotated, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, UUID4, model_validator
+
+from app.schemas.base import Name, Quantity, RequestModel
+from app.services.ad import AD_LOGIN_PATTERN
+
+RoleName = Literal["admin", "gsm", "operator", "master", "management"]
 
 
-# ---- Auth ----
-class UserCreate(BaseModel):
+# ---- Users ----
+# AD login katta-kichik harfni farqlamaydi.
+AdLogin = Annotated[str, StringConstraints(pattern=AD_LOGIN_PATTERN, to_lower=True)]
+
+class UserCreate(RequestModel):
     email: EmailStr
-    password: str
-    full_name: str = ""
-    department_id: Optional[str] = None
-    company_id: Optional[str] = None
-    roles: List[str] = []
+    password: Optional[str] = Field(default=None, min_length=8, max_length=72)
+    ad_login: Optional[AdLogin] = None
+    full_name: str = Field(default="", max_length=255)
+    department_id: Optional[UUID4] = None
+    company_id: Optional[UUID4] = None
+    roles: List[RoleName] = []
+
+    @model_validator(mode="after")
+    def has_a_way_in(self):
+        if self.password is None and self.ad_login is None:
+            raise ValueError("password or ad_login is required")
+        return self
 
 
-class UserUpdate(BaseModel):
+class UserUpdate(RequestModel):
     email: Optional[EmailStr] = None
-    full_name: Optional[str] = None
-    department_id: Optional[str] = None
-    company_id: Optional[str] = None
-    roles: Optional[List[str]] = None
+    ad_login: Optional[AdLogin] = None
+    full_name: Optional[str] = Field(default=None, max_length=255)
+    department_id: Optional[UUID4] = None
+    company_id: Optional[UUID4] = None
+    roles: Optional[List[RoleName]] = None
 
 
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
+class UserLogin(RequestModel):
+    # "@" bo'lsa email (lokal parol), bo'lmasa domen logini.
+    login: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class ProfileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     full_name: Optional[str]
     email: Optional[str]
+    ad_login: Optional[str] = None
+    has_password: bool = True
     department_id: Optional[str]
     company_id: Optional[str]
     roles: List[str] = []
     is_active: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+
+class UserPasswordReset(RequestModel):
+    password: str = Field(min_length=8, max_length=72)
 
 
-class UserPasswordReset(BaseModel):
-    password: str
-
-
-class UserStatusUpdate(BaseModel):
+class UserStatusUpdate(RequestModel):
     is_active: bool
-
-
-class Token(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str
-    user: ProfileResponse
-
-
-class RefreshRequest(BaseModel):
-    refresh_token: str
-
-
-class RefreshResponse(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str
-
-
-# ---- Departments ----
-class DepartmentCreate(BaseModel):
-    code: str
-    name_uz: str
-    is_total: bool = False
-
-
-class DepartmentUpdate(BaseModel):
-    code: Optional[str] = None
-    name_uz: Optional[str] = None
-    is_total: Optional[bool] = None
-
-
-class DepartmentResponse(BaseModel):
-    id: str
-    code: str
-    name: str
-    name_uz: str
-    is_total: bool
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-# ---- Sections ----
-class SectionCreate(BaseModel):
-    department_id: str
-    name_uz: str
-
-
-class SectionUpdate(BaseModel):
-    department_id: Optional[str] = None
-    name_uz: Optional[str] = None
-
-
-class SectionResponse(BaseModel):
-    id: str
-    department_id: str
-    name: str
-    name_uz: str
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-# ---- Fuel Types ----
-class FuelTypeCreate(BaseModel):
-    code: str
-    name_uz: str
-    unit: str = "litr"
-
-
-class FuelTypeUpdate(BaseModel):
-    code: Optional[str] = None
-    name_uz: Optional[str] = None
-    unit: Optional[str] = None
-
-
-class FuelTypeResponse(BaseModel):
-    id: str
-    code: str
-    name: str
-    name_uz: str
-    unit: str
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-# ---- Vehicles ----
-class VehicleCreate(BaseModel):
-    code: str
-    name_uz: str
-    department_id: str
-    fuel_type_id: str
-
-
-class VehicleUpdate(BaseModel):
-    code: Optional[str] = None
-    name_uz: Optional[str] = None
-    department_id: Optional[str] = None
-    fuel_type_id: Optional[str] = None
-
-
-class VehicleResponse(BaseModel):
-    id: str
-    code: str
-    name: str
-    name_uz: str
-    department_id: str
-    fuel_type_id: str
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-# ---- Monthly Limits ----
-class MonthlyLimitCreate(BaseModel):
-    department_id: str
-    section_id: Optional[str] = None
-    fuel_type_id: str
-    year: int
-    month: int
-    limit_value: Decimal = Decimal("0")
-
-
-class MonthlyLimitUpdate(BaseModel):
-    limit_value: Optional[Decimal] = None
-
-
-class MonthlyLimitResponse(BaseModel):
-    id: str
-    department_id: str
-    section_id: Optional[str]
-    fuel_type_id: str
-    year: int
-    month: int
-    limit_value: Decimal
-    created_at: datetime
-    updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 # ---- Daily Entries ----
 #
-# Numeric fields are declared as ``float`` on purpose: FastAPI serializes
+# Numeric response fields are declared as ``float`` on purpose: FastAPI serializes
 # pydantic ``Decimal`` fields as JSON *strings* ("250.00"), which the frontend
-# type contract (``number``) and the table renderer cannot consume - every
-# quantity was rendered as 0. Emitting real JSON numbers keeps the Decimal
-# values in the database (Numeric(14, 2)) while giving the client the type it
-# declares.
-#
-# Reference data (texnika / sex / bo'lim / yoqilg'i turi) is embedded as nested
-# objects so the Kunlik kiritish table, the Excel export and the summary totals
-# can render names and codes instead of showing "—" for every row.
+# type contract (``number``) and the table renderer cannot consume. The database
+# keeps Decimal values (Numeric(14, 2)).
 
-class EntryVehicleRef(BaseModel):
+class _Ref(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID4
+
+
+class EntryVehicleRef(_Ref):
     code: str
     name_uz: str
 
-    class Config:
-        from_attributes = True
 
-
-class EntryCompanyRef(BaseModel):
-    id: UUID4
+class EntryCompanyRef(_Ref):
     short_name: str
 
-    class Config:
-        from_attributes = True
 
-
-class EntryDepartmentRef(BaseModel):
-    id: UUID4
+class EntryDepartmentRef(_Ref):
     code: str
     name_uz: str
     is_total: bool
     company: Optional[EntryCompanyRef] = None
 
-    class Config:
-        from_attributes = True
 
-
-class EntrySectionRef(BaseModel):
-    id: UUID4
+class EntrySectionRef(_Ref):
     name: str
     name_uz: str
 
-    class Config:
-        from_attributes = True
 
-
-class EntryFuelTypeRef(BaseModel):
-    id: UUID4
+class EntryFuelTypeRef(_Ref):
     code: str
     name_uz: str
     unit: str
 
-    class Config:
-        from_attributes = True
 
+class DailyEntryCreate(RequestModel):
+    """Yakuniy qoldiqni server hisoblaydi, mijoz yubormaydi."""
 
-class DailyEntryCreate(BaseModel):
     entry_date: date
-    department_id: str
-    section_id: Optional[str] = None
-    vehicle_id: str
-    fuel_type_id: str
-    opening_balance: Decimal = Decimal("0")
-    received_azs: Decimal = Decimal("0")
-    transfer_in: Decimal = Decimal("0")
-    transfer_out: Decimal = Decimal("0")
-    consumption: Decimal = Decimal("0")
-    closing_balance: Decimal = Decimal("0")
+    department_id: UUID4
+    section_id: Optional[UUID4] = None
+    vehicle_id: UUID4
+    fuel_type_id: UUID4
+    # Faqat zanjirning birinchi yozuvida ishlatiladi.
+    opening_balance: Quantity = 0
+    received_azs: Quantity = 0
+    transfer_in: Quantity = 0
+    transfer_out: Quantity = 0
+    consumption: Quantity = 0
+    # Takroriy yuborishda ikkinchi yozuv yaratilmasligi uchun.
+    request_id: Optional[UUID4] = None
 
-class DailyEntryUpdate(BaseModel):
+
+class DailyEntryUpdate(RequestModel):
     entry_date: Optional[date] = None
-    department_id: Optional[str] = None
-    section_id: Optional[str] = None
-    vehicle_id: Optional[str] = None
-    fuel_type_id: Optional[str] = None
-    opening_balance: Optional[Decimal] = None
-    received_azs: Optional[Decimal] = None
-    transfer_in: Optional[Decimal] = None
-    transfer_out: Optional[Decimal] = None
-    consumption: Optional[Decimal] = None
-    closing_balance: Optional[Decimal] = None
+    department_id: Optional[UUID4] = None
+    section_id: Optional[UUID4] = None
+    vehicle_id: Optional[UUID4] = None
+    fuel_type_id: Optional[UUID4] = None
+    received_azs: Optional[Quantity] = None
+    transfer_in: Optional[Quantity] = None
+    transfer_out: Optional[Quantity] = None
+    consumption: Optional[Quantity] = None
 
 
 class DailyEntryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID4
     entry_date: date
     department_id: UUID4
@@ -303,36 +160,3 @@ class DailyEntryResponse(BaseModel):
     section: Optional[EntrySectionRef] = None
     vehicle: Optional[EntryVehicleRef] = None
     fuel_type: Optional[EntryFuelTypeRef] = None
-
-    class Config:
-        from_attributes = True
-
-
-# ---- Audit Log ----
-class AuditLogResponse(BaseModel):
-    id: str
-    user_id: Optional[str]
-    action: str
-    table_name: str
-    row_id: Optional[str]
-    details: Optional[dict]
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-# ---- Role Permissions ----
-class RolePermissionResponse(BaseModel):
-    id: str
-    role: str
-    module: str
-    permission: str
-    allowed: bool
-
-    class Config:
-        from_attributes = True
-
-
-class RolePermissionUpdate(BaseModel):
-    allowed: bool

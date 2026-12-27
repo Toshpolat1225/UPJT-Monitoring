@@ -1,10 +1,12 @@
 from typing import List
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.access import ADMIN_ONLY, ALL_ROLES, MASTER_DATA_WRITE
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role
+from app.core.security import require_role
 from app.models.company import Company
 from app.models.department import Department
 from app.models.fuel_type import FuelType
@@ -23,7 +25,7 @@ router = APIRouter(prefix="/api/master-data", tags=["master-data"])
 @router.get("/departments", response_model=List[DepartmentRead])
 def list_departments(
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*ALL_ROLES)),
 ):
     return db.query(Department).order_by(Department.created_at.desc()).all()
 
@@ -32,7 +34,7 @@ def list_departments(
 def create_department(
     department: DepartmentCreate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     new_department = Department(
         code=department.code,
@@ -48,10 +50,10 @@ def create_department(
 
 @router.put("/departments/{department_id}", response_model=DepartmentRead)
 def update_department(
-    department_id: str,
+    department_id: UUID,
     updates: DepartmentUpdate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     department = db.query(Department).filter(Department.id == department_id).first()
     if not department:
@@ -67,9 +69,9 @@ def update_department(
 
 @router.delete("/departments/{department_id}")
 def delete_department(
-    department_id: str,
+    department_id: UUID,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin")),
+    current_user: Profile = Depends(require_role(*ADMIN_ONLY)),
 ):
     department = db.query(Department).filter(Department.id == department_id).first()
     if not department:
@@ -83,7 +85,7 @@ def delete_department(
 @router.get("/sections", response_model=List[SectionRead])
 def list_sections(
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*ALL_ROLES)),
 ):
     return db.query(Section).order_by(Section.created_at.desc()).all()
 
@@ -92,7 +94,7 @@ def list_sections(
 def create_section(
     section: SectionCreate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     new_section = Section(
         department_id=section.department_id,
@@ -107,10 +109,10 @@ def create_section(
 
 @router.put("/sections/{section_id}", response_model=SectionRead)
 def update_section(
-    section_id: str,
+    section_id: UUID,
     updates: SectionUpdate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     section = db.query(Section).filter(Section.id == section_id).first()
     if not section:
@@ -126,9 +128,9 @@ def update_section(
 
 @router.delete("/sections/{section_id}")
 def delete_section(
-    section_id: str,
+    section_id: UUID,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin")),
+    current_user: Profile = Depends(require_role(*ADMIN_ONLY)),
 ):
     section = db.query(Section).filter(Section.id == section_id).first()
     if not section:
@@ -142,7 +144,7 @@ def delete_section(
 @router.get("/vehicles", response_model=List[VehicleRead])
 def list_vehicles(
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*ALL_ROLES)),
 ):
     return db.query(Vehicle).order_by(Vehicle.created_at.desc()).all()
 
@@ -151,7 +153,7 @@ def list_vehicles(
 def create_vehicle(
     vehicle: VehicleCreate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     new_vehicle = Vehicle(
         code=vehicle.code,
@@ -171,10 +173,10 @@ def create_vehicle(
 
 @router.put("/vehicles/{vehicle_id}", response_model=VehicleRead)
 def update_vehicle(
-    vehicle_id: str,
+    vehicle_id: UUID,
     updates: VehicleUpdate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
     if not vehicle:
@@ -198,9 +200,9 @@ def update_vehicle(
 
 @router.delete("/vehicles/{vehicle_id}")
 def delete_vehicle(
-    vehicle_id: str,
+    vehicle_id: UUID,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin")),
+    current_user: Profile = Depends(require_role(*ADMIN_ONLY)),
 ):
     vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
     if not vehicle:
@@ -214,7 +216,7 @@ def delete_vehicle(
 @router.get("/fuel-types", response_model=List[FuelTypeRead])
 def list_fuel_types(
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*ALL_ROLES)),
 ):
     return db.query(FuelType).order_by(FuelType.created_at.desc()).all()
 
@@ -223,7 +225,7 @@ def list_fuel_types(
 def create_fuel_type(
     fuel_type: FuelTypeCreate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     new_fuel_type = FuelType(
         code=fuel_type.code,
@@ -238,10 +240,10 @@ def create_fuel_type(
 
 @router.put("/fuel-types/{fuel_type_id}", response_model=FuelTypeRead)
 def update_fuel_type(
-    fuel_type_id: str,
+    fuel_type_id: UUID,
     updates: FuelTypeUpdate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     fuel_type = db.query(FuelType).filter(FuelType.id == fuel_type_id).first()
     if not fuel_type:
@@ -257,9 +259,9 @@ def update_fuel_type(
 
 @router.delete("/fuel-types/{fuel_type_id}")
 def delete_fuel_type(
-    fuel_type_id: str,
+    fuel_type_id: UUID,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin")),
+    current_user: Profile = Depends(require_role(*ADMIN_ONLY)),
 ):
     fuel_type = db.query(FuelType).filter(FuelType.id == fuel_type_id).first()
     if not fuel_type:
@@ -273,7 +275,7 @@ def delete_fuel_type(
 @router.get("/companies", response_model=List[CompanyRead])
 def list_companies(
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*ALL_ROLES)),
 ):
     return db.query(Company).order_by(Company.created_at.desc()).all()
 
@@ -282,7 +284,7 @@ def list_companies(
 def create_company(
     company: CompanyCreate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     new_company = Company(
         short_name=company.short_name,
@@ -296,10 +298,10 @@ def create_company(
 
 @router.put("/companies/{company_id}", response_model=CompanyRead)
 def update_company(
-    company_id: str,
+    company_id: UUID,
     updates: CompanyUpdate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "operator")),
+    current_user: Profile = Depends(require_role(*MASTER_DATA_WRITE)),
 ):
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
@@ -315,9 +317,9 @@ def update_company(
 
 @router.delete("/companies/{company_id}")
 def delete_company(
-    company_id: str,
+    company_id: UUID,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin")),
+    current_user: Profile = Depends(require_role(*ADMIN_ONLY)),
 ):
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:

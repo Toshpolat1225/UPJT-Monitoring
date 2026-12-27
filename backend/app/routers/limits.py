@@ -1,10 +1,13 @@
 from typing import List, Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.access import ALL_ROLES, LIMIT_WRITE, read_scope
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role
+from app.core.security import require_role
 from app.models.monthly_limit import MonthlyLimit
 from app.models.user import Profile
 from app.schemas.monthly_limit import MonthlyLimitCreate, MonthlyLimitRead, MonthlyLimitUpdate
@@ -14,15 +17,18 @@ router = APIRouter(prefix="/api/limits", tags=["limits"])
 
 @router.get("", response_model=List[MonthlyLimitRead])
 def list_limits(
-    department_id: Optional[str] = Query(None),
-    fuel_type_id: Optional[str] = Query(None),
+    department_id: Optional[UUID] = Query(None),
+    fuel_type_id: Optional[UUID] = Query(None),
     year: Optional[int] = Query(None),
     month: Optional[int] = Query(None),
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "gsm", "management", "operator", "master")),
+    current_user: Profile = Depends(require_role(*ALL_ROLES)),
 ):
     query = db.query(MonthlyLimit)
 
+    scope = read_scope(db, current_user)
+    if scope is not None:
+        query = query.filter(MonthlyLimit.department_id == scope)
     if department_id:
         query = query.filter(MonthlyLimit.department_id == department_id)
     if fuel_type_id:
@@ -39,7 +45,7 @@ def list_limits(
 def create_limit(
     limit: MonthlyLimitCreate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "gsm", "management")),
+    current_user: Profile = Depends(require_role(*LIMIT_WRITE)),
 ):
     existing = db.query(MonthlyLimit).filter(
         MonthlyLimit.department_id == limit.department_id,
@@ -66,36 +72,18 @@ def create_limit(
 
 @router.put("/{limit_id}", response_model=MonthlyLimitRead)
 def update_limit(
-    limit_id: str,
+    limit_id: UUID,
     updates: MonthlyLimitUpdate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "gsm", "management")),
+    current_user: Profile = Depends(require_role(*LIMIT_WRITE)),
 ):
     limit = db.query(MonthlyLimit).filter(MonthlyLimit.id == limit_id).first()
     if not limit:
         raise HTTPException(status_code=404, detail="Monthly limit not found")
 
-    values = updates.model_dump(exclude_unset=True)
-    if values.get("limit_value") is not None and values["limit_value"] < 0:
-        raise HTTPException(status_code=422, detail="Limit value cannot be negative")
-    for field, value in values.items():
-        setattr(limit, field, value)
+    limit.limit_value = updates.limit_value
+    limit.updated_at = func.now()
 
     db.commit()
     db.refresh(limit)
     return limit
-
-
-@router.delete("/{limit_id}")
-def delete_limit(
-    limit_id: str,
-    db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin")),
-):
-    limit = db.query(MonthlyLimit).filter(MonthlyLimit.id == limit_id).first()
-    if not limit:
-        raise HTTPException(status_code=404, detail="Monthly limit not found")
-
-    db.delete(limit)
-    db.commit()
-    return {"detail": "Monthly limit deleted"}

@@ -4,6 +4,15 @@
 
 @layer base {
   :root {
+    /* Diagramma ranglari */
+    --chart-diesel-limit: 220 25% 70%;
+    --chart-diesel-fact: 220 80% 55%;
+    --chart-petrol-limit: 30 25% 70%;
+    --chart-petrol-fact: 30 90% 55%;
+    --chart-spg-limit: 160 25% 70%;
+    --chart-spg-fact: 160 60% 45%;
+    --chart-economy: 142 76% 36%;
+    --chart-over: 0 70% 60%;
     --background: 210 20% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;

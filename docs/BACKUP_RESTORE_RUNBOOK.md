@@ -63,4 +63,4 @@ docker logs upjt_backup_prod
 sed -n '1,200p' backups/backup.log
 ```
 
-A successful run ends with `FINAL SUCCESS`. A failed run ends with `FINAL FAILURE` and returns a non-zero exit code. Passwords, encryption keys, and JWT secrets are never written to the log.
+A successful run ends with `FINAL SUCCESS`. A failed run ends with `FINAL FAILURE` and returns a non-zero exit code. Passwords and encryption keys are never written to the log.

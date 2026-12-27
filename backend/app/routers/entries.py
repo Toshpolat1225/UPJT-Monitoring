@@ -2,10 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 from typing import List, Optional
+from uuid import UUID
 from datetime import date
 from decimal import Decimal
+from app.core.access import ADMIN_ONLY, ALL_ROLES, ENTRY_WRITE, ensure_department, read_scope, write_scope
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role
+from app.core.security import require_role
 from app.models.daily_entry import DailyEntry
 from app.models.user import Profile
 from app.models.vehicle import Vehicle
@@ -38,6 +40,24 @@ def _validate_balance(opening_balance, received_azs, transfer_in, transfer_out, 
         raise HTTPException(status_code=422, detail="Operation would create a negative balance")
 
 
+def _validate_section(db: Session, section_id, department_id) -> None:
+    if section_id is None:
+        return
+    section = db.query(Section).filter(Section.id == section_id).first()
+    if section is None or section.department_id != department_id:
+        raise HTTPException(status_code=422, detail="Section does not belong to the department")
+
+
+def _ensure_scope(db: Session, scope, department_id, vehicle_id) -> None:
+    """Master boshqa sexning yozuvi yoki texnikasiga tegolmaydi."""
+    if scope is None:
+        return
+    ensure_department(scope, department_id)
+    vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
+    if vehicle is not None:
+        ensure_department(scope, vehicle.department_id)
+
+
 def _validate_vehicle_fuel(db: Session, vehicle_id: str, fuel_type_id: str) -> Vehicle:
     vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
     if not vehicle:
@@ -53,15 +73,18 @@ def _validate_vehicle_fuel(db: Session, vehicle_id: str, fuel_type_id: str) -> V
 @router.get("/", response_model=List[DailyEntryResponse])
 def list_entries(
     entry_date: Optional[date] = Query(None),
-    department_id: Optional[str] = Query(None),
-    vehicle_id: Optional[str] = Query(None),
-    fuel_type_id: Optional[str] = Query(None),
+    department_id: Optional[UUID] = Query(None),
+    vehicle_id: Optional[UUID] = Query(None),
+    fuel_type_id: Optional[UUID] = Query(None),
     date_from: Optional[date] = Query(None),
     date_to: Optional[date] = Query(None),
     db: Session = Depends(get_db),
-    current_user: DailyEntry = Depends(get_current_user),
+    current_user: Profile = Depends(require_role(*ALL_ROLES)),
 ):
     query = _with_entry_references(db.query(DailyEntry))
+    scope = read_scope(db, current_user)
+    if scope is not None:
+        query = query.filter(DailyEntry.department_id == scope)
     if entry_date:
         query = query.filter(DailyEntry.entry_date == entry_date)
     if department_id:
@@ -79,13 +102,16 @@ def list_entries(
 
 @router.get("/opening-balance")
 def get_opening_balance(
-    vehicle_id: str,
-    fuel_type_id: str,
+    vehicle_id: UUID,
+    fuel_type_id: UUID,
     entry_date: date,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(get_current_user),
+    current_user: Profile = Depends(require_role(*ENTRY_WRITE)),
 ):
     """Derived, non-editable opening balance for the selected transport."""
+    scope = write_scope(db, current_user)
+    if scope is not None:
+        _ensure_scope(db, scope, scope, vehicle_id)
     opening = resolve_opening_balance(db, vehicle_id, fuel_type_id, entry_date, 0)
     return {"opening_balance": float(opening)}
 
@@ -94,10 +120,19 @@ def get_opening_balance(
 def create_entry(
     entry: DailyEntryCreate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "gsm", "operator", "master")),
+    current_user: Profile = Depends(require_role(*ENTRY_WRITE)),
 ):
+    _ensure_scope(db, write_scope(db, current_user), entry.department_id, entry.vehicle_id)
+    _validate_section(db, entry.section_id, entry.department_id)
     _validate_vehicle_fuel(db, entry.vehicle_id, entry.fuel_type_id)
     lock_chain(db, entry.vehicle_id, entry.fuel_type_id)
+
+    if entry.request_id is not None:
+        duplicate = _with_entry_references(db.query(DailyEntry)).filter(
+            DailyEntry.request_id == entry.request_id, DailyEntry.created_by == current_user.id
+        ).first()
+        if duplicate is not None:
+            return duplicate
 
     opening = resolve_opening_balance(
         db, entry.vehicle_id, entry.fuel_type_id, entry.entry_date, entry.opening_balance
@@ -120,7 +155,8 @@ def create_entry(
         transfer_out=entry.transfer_out,
         consumption=entry.consumption,
         closing_balance=closing,
-        created_by=str(current_user.id),
+        created_by=current_user.id,
+        request_id=entry.request_id,
     )
     db.add(new_entry)
     db.flush()
@@ -135,16 +171,17 @@ def create_entry(
 
 @router.put("/{entry_id}", response_model=DailyEntryResponse)
 def update_entry(
-    entry_id: str,
+    entry_id: UUID,
     updates: DailyEntryUpdate,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin", "gsm", "operator", "master")),
+    current_user: Profile = Depends(require_role(*ENTRY_WRITE)),
 ):
     entry = _with_entry_references(db.query(DailyEntry)).filter(DailyEntry.id == entry_id).first()
     if not entry:
         raise HTTPException(status_code=404, detail="Entry not found")
+    scope = write_scope(db, current_user)
+    _ensure_scope(db, scope, entry.department_id, entry.vehicle_id)
     old_chain = (entry.vehicle_id, entry.fuel_type_id)
-    old_entry_date = entry.entry_date
     new_vehicle_id = updates.vehicle_id or entry.vehicle_id
     new_fuel_type_id = updates.fuel_type_id or entry.fuel_type_id
     lock_chains(db, [old_chain, (new_vehicle_id, new_fuel_type_id)])
@@ -154,7 +191,12 @@ def update_entry(
     old_chain = (entry.vehicle_id, entry.fuel_type_id)
     new_vehicle_id = updates.vehicle_id or entry.vehicle_id
     new_fuel_type_id = updates.fuel_type_id or entry.fuel_type_id
+    old_entry_date = entry.entry_date
     new_entry_date = updates.entry_date or entry.entry_date
+    new_department_id = updates.department_id or entry.department_id
+    new_section_id = updates.section_id if "section_id" in updates.model_fields_set else entry.section_id
+    _ensure_scope(db, scope, new_department_id, new_vehicle_id)
+    _validate_section(db, new_section_id, new_department_id)
     _validate_vehicle_fuel(db, str(new_vehicle_id), str(new_fuel_type_id))
     values = {
         "received_azs": entry.received_azs,
@@ -162,7 +204,7 @@ def update_entry(
         "transfer_out": entry.transfer_out,
         "consumption": entry.consumption,
     }
-    values.update(updates.model_dump(exclude_unset=True, exclude={"opening_balance", "closing_balance"}))
+    values.update(updates.model_dump(exclude_unset=True, exclude_none=True))
     values.pop("entry_date", None)
     values.pop("department_id", None)
     values.pop("section_id", None)
@@ -171,8 +213,8 @@ def update_entry(
     for field, value in values.items():
         setattr(entry, field, value)
     entry.entry_date = new_entry_date
-    entry.department_id = updates.department_id or entry.department_id
-    entry.section_id = updates.section_id if "section_id" in updates.model_fields_set else entry.section_id
+    entry.department_id = new_department_id
+    entry.section_id = new_section_id
     entry.vehicle_id = new_vehicle_id
     entry.fuel_type_id = new_fuel_type_id
     entry.updated_at = func.now()
@@ -193,9 +235,9 @@ def update_entry(
 
 @router.delete("/{entry_id}")
 def delete_entry(
-    entry_id: str,
+    entry_id: UUID,
     db: Session = Depends(get_db),
-    current_user: Profile = Depends(require_role("admin")),
+    current_user: Profile = Depends(require_role(*ADMIN_ONLY)),
 ):
     entry = db.query(DailyEntry).filter(DailyEntry.id == entry_id).first()
     if not entry:

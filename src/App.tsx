@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoadError } from './components/LoadError';
 import { AppLayout } from './components/layout/AppLayout';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -23,7 +24,7 @@ export type ViewKey =
   | 'docs';
 
 function AppContent() {
-  const { session, profile, roles, loading } = useAuth();
+  const { profile, roles, loading, loadError, refresh } = useAuth();
   const [view, setView] = useState<ViewKey>('dashboard');
 
   if (loading) {
@@ -34,7 +35,15 @@ function AppContent() {
     );
   }
 
-  if (!session || !profile) {
+  if (loadError) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-background p-4">
+        <LoadError message={loadError} onRetry={() => void refresh()} />
+      </main>
+    );
+  }
+
+  if (!profile) {
     return <AuthPage />;
   }
 

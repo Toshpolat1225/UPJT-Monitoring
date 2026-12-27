@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { toast } from 'sonner';
 import { Calendar, Filter, Save, Table2, AlertCircle } from 'lucide-react';
 import apiClient from '../lib/client';
@@ -6,6 +6,7 @@ import { type Department, type FuelType, type MonthlyLimit, type Section } from 
 import { useI18n, formatUnit } from '../lib/i18n';
 import { useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../lib/errorMessage';
+import { LoadError } from '../components/LoadError';
 
 function daysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate();
@@ -71,6 +72,10 @@ export function LimitsPage() {
   const [initialValues, setInitialValues] = useState<Record<ValueKey, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [referenceError, setReferenceError] = useState<string | null>(null);
+  const [limitsError, setLimitsError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const latestLoad = useRef(0);
 
   const monthNames = lang === 'uz' ? MONTH_NAMES_UZ : MONTH_NAMES_UZ;
 
@@ -79,6 +84,7 @@ export function LimitsPage() {
     let cancelled = false;
     (async () => {
       setLoading(true);
+      setReferenceError(null);
       try {
         const [deptsRes, secsRes, fuelsRes, matrixRes] = await Promise.all([
           apiClient.get('/master-data/departments'),
@@ -99,10 +105,7 @@ export function LimitsPage() {
           new Set(matrix.filter((row) => row.is_active).map((row) => `${row.department_id}|${row.fuel_type_id}`)),
         );
       } catch (err) {
-        if (!cancelled) {
-          console.error(err);
-          toast.error(t('error'));
-        }
+        if (!cancelled) setReferenceError(getErrorMessage(err, 'Ma’lumotnomalarni yuklab boʻlmadi'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -110,8 +113,7 @@ export function LimitsPage() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reloadKey]);
 
   // Sections grouped by department (top-level memo so hooks stay unconditional).
   const sectionsByDept = useMemo(() => {
@@ -168,11 +170,14 @@ export function LimitsPage() {
   // --- Load existing limits for the selected year/month -----------------
   const loadLimits = useCallback(async () => {
     if (loading) return; // wait for reference data to be ready
+    const sequence = ++latestLoad.current;
+    setLimitsError(null);
     try {
       const { data } = await apiClient.get('/limits', {
         params: { year, month },
       });
 
+      if (sequence !== latestLoad.current) return;
       const next: Record<ValueKey, string> = {};
       for (const row of (data as MonthlyLimit[]) ?? []) {
         next[cellKey(row.department_id, row.section_id, row.fuel_type_id)] = String(row.limit_value ?? 0);
@@ -180,10 +185,9 @@ export function LimitsPage() {
       setValues(next);
       setInitialValues(next);
     } catch (err) {
-      console.error(err);
-      toast.error(t('error'));
+      if (sequence === latestLoad.current) setLimitsError(getErrorMessage(err, 'Limitlarni yuklab boʻlmadi'));
     }
-  }, [year, month, loading, t]);
+  }, [year, month, loading]);
 
   useEffect(() => {
     void loadLimits();
@@ -304,7 +308,7 @@ export function LimitsPage() {
         try {
           await apiClient.put(`/limits/${u.id}`, { limit_value: u.limit_value });
           } catch (err: unknown) {
-            if (!firstError) firstError = getErrorMessage(err, 'Failed to update limit');
+            if (!firstError) firstError = getErrorMessage(err, 'Limitni yangilab boʻlmadi');
         }
       }
 
@@ -313,7 +317,7 @@ export function LimitsPage() {
           try {
             await apiClient.post('/limits', item);
             } catch (err: unknown) {
-              if (!firstError) firstError = getErrorMessage(err, 'Failed to insert limit');
+              if (!firstError) firstError = getErrorMessage(err, 'Limitni qoʻshib boʻlmadi');
           }
         }
       }
@@ -331,6 +335,16 @@ export function LimitsPage() {
   };
 
   // --- Render ------------------------------------------------------------
+  const loadError = referenceError ?? limitsError;
+  if (loadError) {
+    return (
+      <LoadError
+        message={loadError}
+        onRetry={() => { setReloadKey((key) => key + 1); void loadLimits(); }}
+      />
+    );
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -521,7 +535,7 @@ export function LimitsPage() {
       {/* Helper note */}
       <p className="text-xs text-muted-foreground">
         {departmentFilter === 'all'
-          ? "Bo'limlarga ega sexlar bo'yicha jami qiymatlar avtomatik hisoblanadi."
+          ? "Boʻlimlarga ega sexlar boʻyicha jami qiymatlar avtomatik hisoblanadi."
           : 'Har bir bo\u2018lim uchun limitni kiriting va "Saqlash" tugmasini bosing.'}
       </p>
     </div>

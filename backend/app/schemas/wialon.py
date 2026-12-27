@@ -3,6 +3,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.base import RequestModel
+
 
 class SensorValue(BaseModel):
     key: str
@@ -63,7 +65,7 @@ class WialonReportOptions(BaseModel):
     templates: list[WialonReportTemplate]
 
 
-class WialonReportRequest(BaseModel):
+class WialonReportRequest(RequestModel):
     resource_id: int = Field(gt=0)
     template_id: int = Field(gt=0)
     object_id: int = Field(gt=0)

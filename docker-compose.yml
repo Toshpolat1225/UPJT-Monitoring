@@ -6,10 +6,10 @@ services:
     container_name: sttb_db
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: sttb_monitoring
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -27,9 +27,9 @@ services:
       - .env
     environment:
       DATABASE_URL: "postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/sttb_monitoring"
-      SECRET_KEY: your-secret-key-change-in-production
     ports:
-      - "8000:8000"
+      # Tashqariga ochilmaydi: so'rovlar faqat nginx orqali keladi (X-Real-IP).
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -41,7 +41,7 @@ services:
       dockerfile: frontend.Dockerfile
     container_name: sttb_frontend
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
       - backend
     restart: unless-stopped
